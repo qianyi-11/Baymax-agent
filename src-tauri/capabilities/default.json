@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Everything the pet's page may ask the desktop shell to do. Deliberately the bare minimum: listen for menu events, read where its own window is, move its own window, say which part of the window Baymax occupies, and ask for his menu to be shown. No file, shell, process, network, clipboard, tray or other-window access, and it cannot build or change menus.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-outer-position",
+    "core:window:allow-outer-size",
+    "core:window:allow-available-monitors",
+    "core:window:allow-set-position",
+    "allow-set-hit-regions",
+    "allow-show-pet-menu"
+  ]
+}

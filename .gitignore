@@ -1,0 +1,19 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# Tauri / Rust build output
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Secrets: API keys must never be uploaded
+.env
+.env.*
+*.key
+*.pem
+
+# Original, unoptimised 3D source files. Large, and not needed to build
+# (the app uses public/models/baymax/baymax.glb). Delete this line to upload them.
+assets-source/

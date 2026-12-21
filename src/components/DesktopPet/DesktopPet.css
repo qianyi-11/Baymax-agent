@@ -1,0 +1,141 @@
+/*
+ * Layout note: Baymax always stands at the centre of the window and is
+ * 1 model unit tall, where 1 unit = 100vh / 2.5 = 40vh (see three/camera.ts).
+ * So his head is at 30vh from the top and his feet at 70vh.
+ */
+
+.desktop-pet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.desktop-pet__stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* The 3D canvas must never paint a background of its own. */
+.desktop-pet__stage canvas {
+  display: block;
+  background: transparent;
+}
+
+/* Fallback figure: same place and height as the 3D character. */
+.desktop-pet__fallback {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 29vh;
+  height: 42vh;
+  display: flex;
+  justify-content: center;
+}
+
+/* Short messages appear just above the head. */
+.desktop-pet__notice-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(71vh + 6px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.desktop-pet__notice {
+  max-width: min(320px, 94vw);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(24, 28, 38, 0.88);
+  color: #f4f6fa;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: notice-in 160ms ease-out;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * Asleep: three small "z"s drift up from beside his head. Sized in vh so they
+ * scale with the pet. They never catch the mouse.
+ */
+.desktop-pet__zzz {
+  position: absolute;
+  left: 60vw;
+  top: 26vh;
+  width: 16vh;
+  height: 16vh;
+  pointer-events: none;
+}
+
+.desktop-pet__zzz span {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  font: 700 6vh/1 "Segoe UI", system-ui, sans-serif;
+  color: #ffffff;
+  /* A dark edge keeps the letters readable on a white or a dark desktop. */
+  text-shadow:
+    0 0 0.6vh rgba(20, 26, 40, 0.95),
+    0 0 0.3vh rgba(20, 26, 40, 0.95);
+  opacity: 0;
+  animation: zzz-rise 3.6s linear infinite;
+}
+
+.desktop-pet__zzz span:nth-child(2) {
+  animation-delay: 1.2s;
+}
+
+.desktop-pet__zzz span:nth-child(3) {
+  animation-delay: 2.4s;
+}
+
+@keyframes zzz-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  75% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(9vh, -13vh) scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-pet__notice {
+    animation: none;
+  }
+
+  .desktop-pet__zzz span {
+    animation: none;
+    opacity: 0.9;
+  }
+
+  .desktop-pet__zzz span:nth-child(2) {
+    transform: translate(4vh, -5vh) scale(0.85);
+  }
+
+  .desktop-pet__zzz span:nth-child(3) {
+    transform: translate(8vh, -11vh) scale(1.1);
+  }
+}

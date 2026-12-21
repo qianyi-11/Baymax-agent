@@ -1,0 +1,362 @@
+/*
+ * The chat window. Self-contained: it shares nothing with the pet window's
+ * styles (which make everything transparent). No web fonts, no images.
+ */
+
+:root {
+  color-scheme: light dark;
+  --page: #f4f5f7;
+  --panel: #ffffff;
+  --text: #1d2330;
+  --muted: #5d6677;
+  --line: #d9dde5;
+  --accent: #c8302b;
+  --accent-text: #ffffff;
+  --user: #dfe9fb;
+  --baymax: #ffffff;
+  --problem: #fdecea;
+  --problem-text: #8a1c16;
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #161a22;
+    --panel: #1f2530;
+    --text: #e8ebf1;
+    --muted: #9aa4b5;
+    --line: #333b49;
+    --accent: #e0524c;
+    --accent-text: #ffffff;
+    --user: #2b3d5c;
+    --baymax: #262d3a;
+    --problem: #46201e;
+    --problem-text: #ffc9c4;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+  overflow: hidden;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+h2 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+p {
+  margin: 0 0 8px;
+}
+
+ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+li {
+  margin-bottom: 4px;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chat--centred {
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+}
+
+.chat__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.chat__title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.chat__messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat__empty {
+  margin: auto 8px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.bubble {
+  max-width: 88%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.bubble--user {
+  align-self: flex-end;
+  background: var(--user);
+  border-color: transparent;
+  border-bottom-right-radius: 4px;
+}
+
+.bubble--baymax {
+  align-self: flex-start;
+  background: var(--baymax);
+  border-bottom-left-radius: 4px;
+}
+
+.bubble--problem {
+  align-self: stretch;
+  max-width: none;
+  background: var(--problem);
+  color: var(--problem-text);
+  border-color: transparent;
+}
+
+.bubble--thinking {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Replies are plain text; line breaks in them are kept. */
+.bubble__text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.bubble .button {
+  margin-top: 8px;
+}
+
+.bubble__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bubble__actions li {
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chat__composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.chat__composer textarea {
+  flex: 1;
+  resize: none;
+}
+
+.chat__meter {
+  padding: 4px 10px 6px;
+  border: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat__meter:hover {
+  color: var(--text);
+}
+
+input,
+textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+.button:focus-visible,
+.chat__meter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.button--danger {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.button--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 8px;
+}
+
+.button--quiet:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.setup,
+.settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+}
+
+.settings h2:first-child,
+.settings section:first-child h2 {
+  margin-top: 0;
+}
+
+.settings section {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.setup__address {
+  font-weight: 600;
+  user-select: all;
+}
+
+.field {
+  display: block;
+  margin-bottom: 10px;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.row__grow {
+  flex: 1;
+  min-width: 120px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note {
+  color: var(--muted);
+}
+
+.problem {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--problem);
+  color: var(--problem-text);
+}
+
+.meter {
+  width: 100%;
+  margin-bottom: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter th,
+.meter td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.meter th[scope="row"],
+.meter th:first-child {
+  text-align: left;
+  font-weight: 400;
+}
+
+.meter thead th {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}

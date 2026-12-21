@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chat",
+  "description": "Everything the chat page may ask the desktop shell to do: the assistant commands and nothing else. It gets no window, file, shell, process, network, clipboard, tray or menu access. The page hands messages to the shell; only the shell talks to Google, and it never hands the API key back.",
+  "windows": ["chat"],
+  "permissions": [
+    "allow-assistant-status",
+    "allow-assistant-set-key",
+    "allow-assistant-clear-key",
+    "allow-assistant-set-model",
+    "allow-assistant-send",
+    "allow-assistant-new-chat",
+    "allow-assistant-reset-usage"
+  ]
+}

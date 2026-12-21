@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assistant-clear-key"
+description = "Enables the assistant_clear_key command without any pre-configured scope."
+commands.allow = ["assistant_clear_key"]
+
+[[permission]]
+identifier = "deny-assistant-clear-key"
+description = "Denies the assistant_clear_key command without any pre-configured scope."
+commands.deny = ["assistant_clear_key"]

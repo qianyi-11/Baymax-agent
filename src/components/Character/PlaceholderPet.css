@@ -1,0 +1,68 @@
+.placeholder-pet {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  overflow: visible;
+  /* The SVG box itself ignores the mouse; only the figure inside it reacts. */
+  pointer-events: none;
+}
+
+.placeholder-pet__ground {
+  pointer-events: none;
+}
+
+.placeholder-pet__figure {
+  pointer-events: visiblePainted;
+  cursor: grab;
+  transform-origin: 110px 262px;
+}
+
+.placeholder-pet__figure:active {
+  cursor: grabbing;
+}
+
+.placeholder-pet__figure.is-reacting {
+  animation: pet-bounce 520ms cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+/* Gentle "breathing": the body swells very slightly from the feet up. */
+.placeholder-pet__breath {
+  transform-origin: 110px 262px;
+  animation: pet-breathe 3.6s ease-in-out infinite;
+}
+
+@keyframes pet-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.012, 1.022);
+  }
+}
+
+@keyframes pet-bounce {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  22% {
+    transform: translateY(0) scale(1.05, 0.94);
+  }
+  52% {
+    transform: translateY(-16px) scale(0.97, 1.04);
+  }
+  80% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder-pet__breath,
+  .placeholder-pet__figure.is-reacting {
+    animation: none;
+  }
+}
