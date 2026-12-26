@@ -192,3 +192,16 @@ export async function showPetMenu(): Promise<void> {
     console.error("[window] could not open the menu", error);
   }
 }
+
+/**
+ * Puts the hover bubble away (and keeps it away until the cursor has left
+ * Baymax), because he is being clicked, dragged or his menu is opening.
+ */
+export async function dismissGlance(): Promise<void> {
+  if (!isDesktop()) return;
+  try {
+    await invoke("dismiss_glance");
+  } catch (error) {
+    console.error("[window] could not put the bubble away", error);
+  }
+}

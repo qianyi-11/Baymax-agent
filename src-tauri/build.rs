@@ -8,14 +8,22 @@ fn main() {
             // The pet's page.
             "set_hit_regions",
             "show_pet_menu",
+            "dismiss_glance",
             // The chat page.
             "assistant_status",
             "assistant_set_key",
             "assistant_clear_key",
             "assistant_set_model",
             "assistant_send",
+            "assistant_cancel",
             "assistant_new_chat",
             "assistant_reset_usage",
+            // The usage page.
+            "ai_usage",
+            "screen_time_set_enabled",
+            "screen_time_clear",
+            // The hover bubble.
+            "glance_data",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run the Tauri build script");

@@ -13,10 +13,12 @@ use tauri::{
 };
 
 use crate::settings::{self, PetSize, SettingsState};
-use crate::{chat_window, events, hide_pet, show_pet, show_pet_quietly, MAIN_WINDOW};
+use crate::screen_time::ScreenTimeState;
+use crate::{chat_window, events, hide_pet, show_pet, show_pet_quietly, usage_window, MAIN_WINDOW};
 
 // Menu item ids.
 const ID_CHAT: &str = "chat";
+const ID_USAGE: &str = "usage";
 const ID_SHOW: &str = "show";
 const ID_HIDE: &str = "hide";
 const ID_ARMOUR: &str = "toggle-armour";
@@ -41,6 +43,7 @@ impl PetMenu {
 /// Builds the menu. `current` is the size to tick.
 pub fn build(app: &AppHandle, current: PetSize) -> tauri::Result<PetMenu> {
     let chat = MenuItem::with_id(app, ID_CHAT, "Chat with Baymax…", true, None::<&str>)?;
+    let usage = MenuItem::with_id(app, ID_USAGE, "Screen time & AI usage…", true, None::<&str>)?;
     let show = MenuItem::with_id(app, ID_SHOW, "Show Baymax", true, None::<&str>)?;
     let hide = MenuItem::with_id(app, ID_HIDE, "Hide Baymax", true, None::<&str>)?;
     let armour = MenuItem::with_id(app, ID_ARMOUR, "Armour on / off", true, None::<&str>)?;
@@ -71,6 +74,7 @@ pub fn build(app: &AppHandle, current: PetSize) -> tauri::Result<PetMenu> {
         app,
         &[
             &chat,
+            &usage,
             &PredefinedMenuItem::separator(app)?,
             &armour,
             &wave,
@@ -104,12 +108,20 @@ pub fn handle_event(app: &AppHandle, id: &str) {
             let app = app.clone();
             std::thread::spawn(move || chat_window::open(&app));
         }
+        ID_USAGE => {
+            let app = app.clone();
+            std::thread::spawn(move || usage_window::open(&app));
+        }
         ID_SHOW => show_pet(app),
         ID_HIDE => hide_pet(app),
         ID_ARMOUR => send_to_pet(app, events::TOGGLE_ARMOUR),
         ID_WAVE => send_to_pet(app, events::WAVE),
         ID_SLEEP => send_to_pet(app, events::TOGGLE_SLEEP),
-        ID_EXIT => app.exit(0),
+        ID_EXIT => {
+            // Keep the last few seconds of screen time.
+            app.state::<ScreenTimeState>().save_now(app);
+            app.exit(0)
+        }
         other => {
             if let Some(size) = PetSize::from_menu_id(other) {
                 choose_size(app, size, true);
@@ -167,5 +179,8 @@ pub fn resize_keeping_centre(window: &WebviewWindow, size: PetSize) {
 /// Shows the menu at the mouse cursor. Called by the pet's page on right-click.
 #[tauri::command]
 pub fn show_pet_menu(window: WebviewWindow, menu: State<'_, PetMenu>) {
+    // A Windows menu only closes when you click elsewhere or press Escape if
+    // its window is the one in use, so make sure it is before showing it.
+    let _ = window.set_focus();
     let _ = window.popup_menu(&menu.menu);
 }

@@ -10,7 +10,7 @@
 //! The wire format follows Google's `generateContent` REST reference
 //! (checked 21 Dec 2026): camelCase field names, `x-goog-api-key` header.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -28,6 +28,9 @@ const API_BASE: &str = "https://generativelanguage.googleapis.com";
 
 /// A normal reply is a few kilobytes. Anything this large is not one.
 const MAX_RESPONSE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// How long one request may take in total before the app gives up.
+const ANSWER_TIMEOUT_SECONDS: u64 = 90;
 
 /// Upper limit on one reply, including any "thinking" the model does.
 const MAX_OUTPUT_TOKENS: u32 = 4096;
@@ -86,7 +89,7 @@ fn agent() -> &'static ureq::Agent {
             .proxy(None)
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_global(Some(Duration::from_secs(90)))
+            .timeout_global(Some(Duration::from_secs(ANSWER_TIMEOUT_SECONDS)))
             .user_agent("BaymaxDesktopPet")
             .build();
         config.into()
@@ -125,8 +128,50 @@ pub fn build_request(system: &str, contents: &[Value], function_declarations: &V
         "systemInstruction": { "parts": [{ "text": system }] },
         "contents": contents,
         "tools": [{ "functionDeclarations": function_declarations }],
-        "generationConfig": { "maxOutputTokens": MAX_OUTPUT_TOKENS },
+        "generationConfig": {
+            "maxOutputTokens": MAX_OUTPUT_TOKENS,
+            // Gemini 3 models "think" before answering, and by default take
+            // their time over it. A companion's small talk does not need
+            // that; "LOW" is the quickest setting every current model accepts
+            // (Google's thinking guide, checked 21 Dec 2026).
+            "thinkingConfig": { "thinkingLevel": THINKING_LEVEL },
+        },
     })
+}
+
+const THINKING_LEVEL: &str = "LOW";
+
+/// Models that turned out not to accept a thinking level (older ones do
+/// not). Remembered until the app exits so only the first message to such a
+/// model costs an extra round trip.
+fn models_without_thinking_level() -> &'static Mutex<Vec<String>> {
+    static MODELS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+    MODELS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn skips_thinking_level(model: &str) -> bool {
+    models_without_thinking_level().lock().map(|models| models.iter().any(|m| m == model)).unwrap_or(false)
+}
+
+fn remember_no_thinking_level(model: &str) {
+    if let Ok(mut models) = models_without_thinking_level().lock() {
+        if !models.iter().any(|m| m == model) {
+            // The list can only hold names the user typed; keep it small anyway.
+            if models.len() >= 16 {
+                models.remove(0);
+            }
+            models.push(model.to_string());
+        }
+    }
+}
+
+/// The same request with the thinking level left to the model's default.
+fn without_thinking_level(request: &Value) -> Value {
+    let mut request = request.clone();
+    if let Some(config) = request.get_mut("generationConfig").and_then(Value::as_object_mut) {
+        config.remove("thinkingConfig");
+    }
+    request
 }
 
 // --- Reading replies --------------------------------------------------------
@@ -159,7 +204,12 @@ pub enum GeminiError {
     ModelNotFound,
     Blocked(String),
     Offline,
+    /// Google could not be reached in time.
+    ConnectTimedOut,
+    /// Google was reached but did not answer in time.
     TimedOut,
+    /// The request was refused because of its thinking setting.
+    ThinkingRefused(String),
     Service(u16, String),
     Unreadable,
 }
@@ -172,8 +222,9 @@ impl GeminiError {
             GeminiError::RateLimited => "rate_limited",
             GeminiError::ModelNotFound => "model_not_found",
             GeminiError::Blocked(_) => "blocked",
-            GeminiError::Offline | GeminiError::TimedOut => "offline",
-            GeminiError::Service(..) | GeminiError::Unreadable => "service",
+            GeminiError::Offline | GeminiError::ConnectTimedOut => "offline",
+            GeminiError::TimedOut => "slow",
+            GeminiError::ThinkingRefused(_) | GeminiError::Service(..) | GeminiError::Unreadable => "service",
         }
     }
 
@@ -185,6 +236,9 @@ impl GeminiError {
                 GeminiError::Service(code, detail.replace(key, "[key removed]"))
             }
             GeminiError::Blocked(reason) if !key.is_empty() => GeminiError::Blocked(reason.replace(key, "[key removed]")),
+            GeminiError::ThinkingRefused(detail) if !key.is_empty() => {
+                GeminiError::ThinkingRefused(detail.replace(key, "[key removed]"))
+            }
             other => other,
         }
     }
@@ -206,7 +260,14 @@ impl GeminiError {
                 format!("Google's safety filter did not allow a reply ({}).", reason.to_lowercase())
             }
             GeminiError::Offline => "Could not reach Google. Check the internet connection.".into(),
-            GeminiError::TimedOut => "Google took too long to answer. Try again.".into(),
+            GeminiError::ConnectTimedOut => {
+                "Could not connect to Google in time. Check the internet connection and try again.".into()
+            }
+            GeminiError::TimedOut => format!(
+                "Google did not answer within {ANSWER_TIMEOUT_SECONDS} seconds. Try again. If it keeps happening, pick a \"lite\" model in Settings; they answer faster."
+            ),
+            GeminiError::ThinkingRefused(detail) if detail.is_empty() => "Google returned an error (400).".into(),
+            GeminiError::ThinkingRefused(detail) => format!("Google returned an error (400): {detail}"),
             GeminiError::Service(code, detail) if detail.is_empty() => {
                 format!("Google returned an error ({code}).")
             }
@@ -256,6 +317,7 @@ fn read_error(status: u16, body: &Value) -> GeminiError {
         (401 | 403, _) | (_, "UNAUTHENTICATED" | "PERMISSION_DENIED") => GeminiError::BadKey,
         _ if about_key => GeminiError::BadKey,
         (404, _) | (_, "NOT_FOUND") => GeminiError::ModelNotFound,
+        (400, _) if message.to_ascii_lowercase().contains("thinking") => GeminiError::ThinkingRefused(tidy(message)),
         _ => GeminiError::Service(status, tidy(message)),
     }
 }
@@ -315,6 +377,7 @@ pub fn parse_reply(status: u16, body: &str) -> Result<Reply, GeminiError> {
 
 fn transport_error(error: ureq::Error) -> GeminiError {
     match error {
+        ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::Resolve) => GeminiError::ConnectTimedOut,
         ureq::Error::Timeout(_) => GeminiError::TimedOut,
         ureq::Error::BodyExceedsLimit(_) => GeminiError::Unreadable,
         _ => GeminiError::Offline,
@@ -349,7 +412,22 @@ fn generate_at(base: &str, model: &str, key: &str, request: &Value) -> Result<Re
 /// Sends one request to Gemini and waits for the answer. Blocks the calling
 /// thread, so it must not be called on the main thread.
 pub fn generate(model: &str, key: &str, request: &Value) -> Result<Reply, GeminiError> {
-    generate_at(&api_base(), model, key, request)
+    generate_with_fallback(&api_base(), model, key, request)
+}
+
+/// Sends the request; if the model refuses the thinking setting, sends it
+/// once more without one and remembers that for next time.
+fn generate_with_fallback(base: &str, model: &str, key: &str, request: &Value) -> Result<Reply, GeminiError> {
+    if skips_thinking_level(model) {
+        return generate_at(base, model, key, &without_thinking_level(request));
+    }
+    match generate_at(base, model, key, request) {
+        Err(GeminiError::ThinkingRefused(_)) => {
+            remember_no_thinking_level(model);
+            generate_at(base, model, key, &without_thinking_level(request))
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -400,6 +478,29 @@ mod tests {
         assert_eq!(request["contents"][0]["parts"][0]["text"], "hi");
         assert_eq!(request["tools"][0]["functionDeclarations"][0]["name"], "wave");
         assert_eq!(request["generationConfig"]["maxOutputTokens"], MAX_OUTPUT_TOKENS);
+        assert_eq!(request["generationConfig"]["thinkingConfig"]["thinkingLevel"], "LOW");
+
+        let plain = without_thinking_level(&request);
+        assert!(plain["generationConfig"].get("thinkingConfig").is_none());
+        assert_eq!(plain["generationConfig"]["maxOutputTokens"], MAX_OUTPUT_TOKENS);
+        assert_eq!(plain["contents"], request["contents"]);
+    }
+
+    #[test]
+    fn a_refused_thinking_setting_is_recognised() {
+        let body = r#"{ "error": { "code": 400, "message": "Thinking level is not supported for this model.", "status": "INVALID_ARGUMENT" } }"#;
+        assert!(matches!(parse_reply(400, body), Err(GeminiError::ThinkingRefused(_))));
+        // Any other 400 is still an ordinary error.
+        let other = r#"{ "error": { "code": 400, "message": "Invalid JSON payload.", "status": "INVALID_ARGUMENT" } }"#;
+        assert!(matches!(parse_reply(400, other), Err(GeminiError::Service(400, _))));
+    }
+
+    #[test]
+    fn slow_answers_and_failed_connections_read_differently() {
+        assert_eq!(GeminiError::TimedOut.kind(), "slow");
+        assert!(GeminiError::TimedOut.message().contains("did not answer within 90 seconds"));
+        assert_eq!(GeminiError::ConnectTimedOut.kind(), "offline");
+        assert!(GeminiError::ConnectTimedOut.message().contains("Could not connect"));
     }
 
     #[test]
