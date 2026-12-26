@@ -47,7 +47,7 @@ export interface Answer {
 
 /** Why something could not be done, in words for the user. */
 export interface Failure {
-  /** e.g. "bad_key", "no_key", "rate_limited", "offline", "busy". */
+  /** e.g. "bad_key", "no_key", "rate_limited", "offline", "slow", "busy", "cancelled". */
   kind: string;
   message: string;
 }
@@ -58,6 +58,8 @@ export interface Assistant {
   clearKey(): Promise<void>;
   setModel(model: string): Promise<string>;
   send(message: string): Promise<Answer>;
+  /** Stops waiting for the answer on its way. The chat so far is kept. */
+  cancel(): Promise<void>;
   newChat(): Promise<void>;
   resetUsage(): Promise<Usage>;
 }
@@ -78,6 +80,7 @@ const desktopAssistant: Assistant = {
   clearKey: () => invoke<void>("assistant_clear_key"),
   setModel: (model) => invoke<string>("assistant_set_model", { model }),
   send: (message) => invoke<Answer>("assistant_send", { message }),
+  cancel: () => invoke<void>("assistant_cancel"),
   newChat: () => invoke<void>("assistant_new_chat"),
   resetUsage: () => invoke<Usage>("assistant_reset_usage"),
 };

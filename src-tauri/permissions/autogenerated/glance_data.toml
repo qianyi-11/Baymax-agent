@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glance-data"
+description = "Enables the glance_data command without any pre-configured scope."
+commands.allow = ["glance_data"]
+
+[[permission]]
+identifier = "deny-glance-data"
+description = "Denies the glance_data command without any pre-configured scope."
+commands.deny = ["glance_data"]

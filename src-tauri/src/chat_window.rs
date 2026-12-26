@@ -64,7 +64,7 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-fn reveal(window: &WebviewWindow) {
+pub(crate) fn reveal(window: &WebviewWindow) {
     let _ = window.show();
     let _ = window.unminimize();
     let _ = window.set_focus();
@@ -93,7 +93,7 @@ fn centred(pet_start: i32, pet_size: i32, size: i32, area_start: i32, area_size:
     preferred.clamp(area_start + EDGE_MARGIN, highest)
 }
 
-fn place_beside_pet(app: &AppHandle, chat: &WebviewWindow) {
+pub(crate) fn place_beside_pet(app: &AppHandle, chat: &WebviewWindow) {
     let Some(pet) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };

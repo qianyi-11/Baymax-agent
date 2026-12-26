@@ -9,7 +9,7 @@ import type { Answer, Assistant, Counts, Failure, Status, Usage } from "../servi
  * touches the network and is not part of the built application.
  *
  * Words it reacts to: "wave", "armour", "html", "long", "limit", "offline",
- * "badkey", "blocked".
+ * "badkey", "blocked", "slow" (answers after 8 seconds), "timeout".
  */
 export function createPreviewAssistant(): Assistant {
   let hasKey = false;
@@ -56,9 +56,12 @@ export function createPreviewAssistant(): Assistant {
       return model;
     },
     async send(message): Promise<Answer> {
-      await pause(700);
-      if (!hasKey) throw fail("no_key", "Add your Gemini API key in Settings first.");
       const text = message.toLowerCase();
+      await pause(text.includes("slow") ? 8000 : 700);
+      if (!hasKey) throw fail("no_key", "Add your Gemini API key in Settings first.");
+      if (text.includes("timeout")) {
+        throw fail("slow", 'Google did not answer within 90 seconds. Try again. If it keeps happening, pick a "lite" model in Settings; they answer faster.');
+      }
       if (text.includes("limit")) {
         throw fail("rate_limited", "The Gemini usage limit has been reached for now. Try again in a minute. Daily limits reset at midnight Pacific time.");
       }
@@ -83,6 +86,7 @@ export function createPreviewAssistant(): Assistant {
       }
       return { text: "Hello. I am Baymax, your personal companion. (Preview reply.)", actions: [], usage: snapshot() };
     },
+    async cancel() {},
     async newChat() {},
     async resetUsage() {
       Object.assign(usage, { session: zero(), today: zero(), allTime: zero() });

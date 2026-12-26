@@ -9,6 +9,7 @@
     "allow-assistant-clear-key",
     "allow-assistant-set-model",
     "allow-assistant-send",
+    "allow-assistant-cancel",
     "allow-assistant-new-chat",
     "allow-assistant-reset-usage"
   ]

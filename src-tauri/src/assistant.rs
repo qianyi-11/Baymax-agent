@@ -13,7 +13,7 @@
 //!
 //! These commands are granted to the chat window only (capabilities/chat.json).
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -52,8 +52,13 @@ You are not a doctor. For health questions give general, careful information and
 #[derive(Default)]
 pub struct AssistantState {
     history: Mutex<Vec<Value>>,
-    /// True while a message is being answered; a second one is refused.
-    busy: AtomicBool,
+    /// The message being answered right now, if any. While it is set, a
+    /// second message is refused. "Stop" empties it, which both lets the
+    /// user send again at once and tells the running answer it is no longer
+    /// wanted.
+    in_flight: Mutex<Option<u64>>,
+    /// Gives each message its own number.
+    next_message: AtomicU64,
     /// Goes up each time the chat is cleared (new chat, key removed, chat
     /// window reloaded). An answer that was started before the latest clear
     /// is abandoned and never added to the history.
@@ -64,18 +69,51 @@ impl AssistantState {
     /// Forgets the conversation and abandons any answer still on its way.
     fn forget(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
+        self.stop();
         if let Ok(mut history) = self.history.lock() {
             history.clear();
         }
     }
+
+    /// Abandons the answer on its way, if there is one. The conversation so
+    /// far is kept. The request already sent to Google cannot be recalled;
+    /// its reply is simply dropped when it arrives.
+    fn stop(&self) {
+        if let Ok(mut in_flight) = self.in_flight.lock() {
+            *in_flight = None;
+        }
+    }
+
+    /// Marks a new message as being answered. None if one already is.
+    fn begin(&self) -> Option<u64> {
+        let mut in_flight = self.in_flight.lock().ok()?;
+        if in_flight.is_some() {
+            return None;
+        }
+        let id = self.next_message.fetch_add(1, Ordering::SeqCst) + 1;
+        *in_flight = Some(id);
+        Some(id)
+    }
+
+    fn is_current(&self, id: u64) -> bool {
+        self.in_flight.lock().map(|in_flight| *in_flight == Some(id)).unwrap_or(false)
+    }
 }
 
-/// Clears the busy flag when a request ends, however it ends.
-struct Busy<'a>(&'a AtomicBool);
+/// Marks the message as finished when a request ends, however it ends.
+/// Leaves a newer message alone (one started after this one was stopped).
+struct InFlight<'a> {
+    state: &'a AssistantState,
+    id: u64,
+}
 
-impl Drop for Busy<'_> {
+impl Drop for InFlight<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        if let Ok(mut in_flight) = self.state.in_flight.lock() {
+            if *in_flight == Some(self.id) {
+                *in_flight = None;
+            }
+        }
     }
 }
 
@@ -157,14 +195,15 @@ fn answer(app: &AppHandle, message: &str) -> Result<Answer, Failure> {
     let model = current_model(app);
 
     let state = app.state::<AssistantState>();
-    if state.busy.swap(true, Ordering::SeqCst) {
+    let Some(id) = state.begin() else {
         return Err(Failure::new("busy", "Baymax is still answering your last message."));
-    }
-    let _busy = Busy(&state.busy);
+    };
+    let _in_flight = InFlight { state: &state, id };
 
     let usage = app.state::<UsageState>();
     let generation = state.generation.load(Ordering::SeqCst);
-    let cleared = || state.generation.load(Ordering::SeqCst) != generation;
+    // True once the chat was cleared, the key removed or Stop pressed.
+    let cleared = || state.generation.load(Ordering::SeqCst) != generation || !state.is_current(id);
     let remembered = state.history.lock().map(|history| history.clone()).unwrap_or_default();
 
     // The working copy holds this exchange in full, exactly as the service
@@ -177,17 +216,18 @@ fn answer(app: &AppHandle, message: &str) -> Result<Answer, Failure> {
     let mut done: Vec<String> = Vec::new();
 
     for round in 0..=MAX_ACTION_ROUNDS {
-        // The chat was cleared or the key removed meanwhile: send nothing more.
+        // Stopped, cleared or the key removed meanwhile: send nothing more.
         if cleared() {
-            return Err(Failure::new("cancelled", "That chat was cleared before Baymax finished answering."));
+            return Err(Failure::new("cancelled", "Stopped before Baymax finished answering."));
         }
         let request = gemini::build_request(SYSTEM_INSTRUCTION, &turns, &declarations);
         let reply = gemini::generate(&model, &key, &request)?;
         // Counted even if the reply turns out to be unusable: it was still spent.
         usage.record(app, &reply.usage);
 
+        // Checked again now the reply is here, before anything acts on it.
         if cleared() {
-            return Err(Failure::new("cancelled", "That chat was cleared before Baymax finished answering."));
+            return Err(Failure::new("cancelled", "Stopped before Baymax finished answering."));
         }
         if let Some(reason) = reply.blocked {
             return Err(GeminiError::Blocked(reason).into());
@@ -233,7 +273,7 @@ fn answer(app: &AppHandle, message: &str) -> Result<Answer, Failure> {
         // If the chat was cleared while this was in flight, respect that.
         // Checked with the lock held, so a clear cannot slip in between.
         if cleared() {
-            return Err(Failure::new("cancelled", "That chat was cleared before Baymax finished answering."));
+            return Err(Failure::new("cancelled", "Stopped before Baymax finished answering."));
         }
         history.push(gemini::user_text(message));
         history.push(gemini::model_text(&text));
@@ -439,6 +479,13 @@ pub async fn assistant_send(app: AppHandle, message: String) -> Result<Answer, F
         .unwrap_or_else(|_| Err(Failure::new("service", "Something went wrong inside Baymax. Try again.")))
 }
 
+/// Stops waiting for the answer on its way. The conversation so far is kept;
+/// the stopped message and its answer are not added to it.
+#[tauri::command]
+pub fn assistant_cancel(state: State<'_, AssistantState>) {
+    state.stop();
+}
+
 /// Starts a fresh conversation. Also called each time the chat page loads,
 /// so what is remembered here can never be more than what is on screen.
 #[tauri::command]
@@ -489,6 +536,25 @@ mod tests {
         state.forget();
         assert!(state.history.lock().unwrap().is_empty());
         assert_ne!(state.generation.load(Ordering::SeqCst), before);
+    }
+
+    #[test]
+    fn one_message_at_a_time_unless_the_first_is_stopped() {
+        let state = AssistantState::default();
+        let first = state.begin().unwrap();
+        assert!(state.begin().is_none(), "a second message is refused while the first is answered");
+        assert!(state.is_current(first));
+
+        state.stop();
+        assert!(!state.is_current(first), "the stopped answer must know it is unwanted");
+        let second = state.begin().unwrap();
+        assert_ne!(first, second);
+
+        // The stopped answer finishing late must not free the newer one's slot.
+        drop(InFlight { state: &state, id: first });
+        assert!(state.is_current(second));
+        drop(InFlight { state: &state, id: second });
+        assert!(state.begin().is_some());
     }
 
     #[test]

@@ -6,7 +6,7 @@ import { PlaceholderPet } from "../Character/PlaceholderPet";
 import { useHitRegions } from "../../hooks/useHitRegions";
 import { usePetPointer } from "../../hooks/usePetPointer";
 import { onPetEvent, PetEvent } from "../../services/petEvents";
-import { showPetMenu } from "../../services/windowService";
+import { dismissGlance, showPetMenu } from "../../services/windowService";
 import { describeModelError } from "../../three/loaders/modelErrors";
 import type { ArmourState } from "../../three/transformations/ArmourController";
 import "./DesktopPet.css";
@@ -25,10 +25,14 @@ const SLEEP_FPS = 15;
  * The whole desktop pet window: a transparent stage with the character on it.
  *
  * How Baymax is controlled:
- * - click          a small bounce (or wakes him if he is asleep)
+ * - click          a small hop (which also wakes him)
  * - double-click   armour on / off
  * - drag           move him
- * - right-click    his menu: chat, armour, wave, sleep, size, hide, exit
+ * - right-click    his menu: chat, screen time & AI usage, armour, wave,
+ *                  sleep, size, show, hide, exit
+ * - point at him   after 3 seconds a small bubble shows today's screen time
+ *                  and token counts (shown by the desktop shell, which
+ *                  watches the cursor; see click_through.rs)
  * The same menu is on his system tray icon. The assistant (chat window) can
  * also ask him to wave, sleep, change armour or change size.
  *
@@ -44,6 +48,8 @@ export function DesktopPet() {
   const characterRef = useRef<CharacterHandle>(null);
   const reactionTimer = useRef<number | undefined>(undefined);
   const noticeTimer = useRef<number | undefined>(undefined);
+  /** True from asking for the menu until it has closed again. */
+  const menuOpen = useRef(false);
 
   // Read by event handlers, which must always see the latest value.
   const asleepRef = useRef(false);
@@ -135,13 +141,37 @@ export function DesktopPet() {
     [toggleSleep],
   );
 
-  /** One click: a friendly bounce, which also wakes him. */
+  /**
+   * Opens his menu, one at a time. The request only finishes when the menu
+   * has closed, which is how the page knows it is open.
+   */
+  const openMenuNow = useCallback(() => {
+    if (menuOpen.current) return;
+    menuOpen.current = true;
+    void showPetMenu().finally(() => {
+      menuOpen.current = false;
+    });
+  }, []);
+
+  /** One click: a friendly hop, which also wakes him. */
   const handleClick = useCallback(() => {
     wake();
     bounce();
   }, [wake, bounce]);
 
-  const { onPointerDown } = usePetPointer({ onClick: handleClick, onDoubleClick: toggleArmour });
+  const { onPointerDown: onPressForPointer } = usePetPointer({
+    onClick: handleClick,
+    onDoubleClick: toggleArmour,
+  });
+
+  /** Any press on Baymax puts the hover bubble away until the cursor leaves him. */
+  const onPointerDown = useCallback(
+    (event: Parameters<typeof onPressForPointer>[0]) => {
+      void dismissGlance();
+      onPressForPointer(event);
+    },
+    [onPressForPointer],
+  );
 
   const handleSceneError = useCallback(
     (error: unknown) => showNotice(describeModelError(error), ERROR_NOTICE_MS),
@@ -203,11 +233,15 @@ export function DesktopPet() {
     [],
   );
 
-  // Right-click opens Baymax's own menu; the browser's menu must never appear.
-  const openMenu = useCallback((event: MouseEvent) => {
-    event.preventDefault();
-    void showPetMenu();
-  }, []);
+  // Right-click opens Baymax's own menu at once; the browser's menu must never appear.
+  const openMenu = useCallback(
+    (event: MouseEvent) => {
+      event.preventDefault();
+      void dismissGlance();
+      openMenuNow();
+    },
+    [openMenuNow],
+  );
 
   const transforming = armourState === "assembling" || armourState === "disassembling";
   const fps = transforming ? TRANSFORM_FPS : asleep ? SLEEP_FPS : IDLE_FPS;

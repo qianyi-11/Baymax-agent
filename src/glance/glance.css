@@ -1,0 +1,81 @@
+/*
+ * The hover bubble. The window itself is transparent; only the card is seen.
+ * No web fonts, no images.
+ */
+
+:root {
+  color-scheme: light dark;
+  --card: rgba(255, 255, 255, 0.96);
+  --text: #1d2330;
+  --muted: #5d6677;
+  --line: rgba(0, 0, 0, 0.12);
+  font: 13px/1.35 "Segoe UI", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --card: rgba(31, 37, 48, 0.96);
+    --text: #e8ebf1;
+    --muted: #9aa4b5;
+    --line: rgba(255, 255, 255, 0.14);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+.glance {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.glance__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.glance__row span {
+  color: var(--muted);
+}
+
+.glance__row strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.glance__app {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glance__quiet {
+  margin: 0;
+  color: var(--muted);
+}

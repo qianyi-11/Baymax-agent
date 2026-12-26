@@ -37,6 +37,8 @@ interface PetPointerHandlers {
   onClick: () => void;
   /** The second click of a double-click. `onClick` is not fired for it. */
   onDoubleClick: () => void;
+  /** The pet has started to be dragged (so the press was not a click after all). */
+  onDragStart?: () => void;
 }
 
 interface PetPointer {
@@ -54,7 +56,8 @@ interface PetPointer {
  * A single click reacts immediately rather than waiting to see whether a
  * second one follows, so the pet never feels sluggish. That means a
  * double-click is always "click, then double-click"; the single-click action
- * must therefore be something harmless that can be followed by the other.
+ * must therefore be something harmless that can be followed by the other
+ * (a hop).
  *
  * Only the press has to land on the character; movement and release are
  * watched on the whole window so a fast drag is never missed.
@@ -102,6 +105,7 @@ export function usePetPointer(handlers: PetPointerHandlers): PetPointer {
       if (distance >= DRAG_THRESHOLD_PX) {
         state.dragging = true;
         lastClick.current = null;
+        handlersRef.current.onDragStart?.();
         void startWindowDrag();
       }
     };

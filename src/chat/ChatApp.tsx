@@ -8,7 +8,7 @@ const MAX_MESSAGE_CHARS = 4000;
 
 interface Message {
   id: number;
-  from: "user" | "baymax" | "problem";
+  from: "user" | "baymax" | "problem" | "note";
   /** Always shown as plain text, never as HTML. */
   text: string;
   /** What Baymax did while answering, e.g. "Waved". */
@@ -32,12 +32,16 @@ export function ChatApp({ assistant }: { assistant: Assistant }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  /** Whole seconds spent waiting for the current answer. */
+  const [waited, setWaited] = useState(0);
   const nextId = useRef(1);
   const listEnd = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const sendingRef = useRef(false);
   /** Goes up whenever the chat is cleared, so a late answer is not shown in the new one. */
   const chatNumber = useRef(0);
+  /** Goes up with every message sent or stopped, so a stopped answer arriving late is ignored. */
+  const sendNumber = useRef(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -51,6 +55,15 @@ export function ChatApp({ assistant }: { assistant: Assistant }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Count the seconds while waiting, so a slow answer does not look stuck.
+  useEffect(() => {
+    if (!sending) return;
+    setWaited(0);
+    const started = Date.now();
+    const timer = window.setInterval(() => setWaited(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => window.clearInterval(timer);
+  }, [sending]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -74,25 +87,42 @@ export function ChatApp({ assistant }: { assistant: Assistant }) {
       setDraft("");
       add({ from: "user", text: message });
       const chat = chatNumber.current;
+      const mine = ++sendNumber.current;
+      // Still wanted: not stopped, and the chat was not cleared meanwhile.
+      const wanted = () => chat === chatNumber.current && mine === sendNumber.current;
       try {
         const answer = await assistant.send(message);
-        if (chat === chatNumber.current) add({ from: "baymax", text: answer.text, actions: answer.actions });
+        if (wanted()) add({ from: "baymax", text: answer.text, actions: answer.actions });
         setUsage(answer.usage);
       } catch (error) {
         const failure = toFailure(error);
-        if (chat === chatNumber.current && failure.kind !== "cancelled") {
+        if (wanted() && failure.kind !== "cancelled") {
           add({ from: "problem", text: failure.message, kind: failure.kind });
         }
         // A failed request can still have cost tokens; show the true numbers.
         void refresh();
       } finally {
-        sendingRef.current = false;
-        setSending(false);
-        input.current?.focus();
+        // If this message was stopped, a newer one may already be on its way.
+        if (mine === sendNumber.current) {
+          sendingRef.current = false;
+          setSending(false);
+          input.current?.focus();
+        }
       }
     },
     [assistant, add, setUsage, refresh],
   );
+
+  /** Stop waiting for the answer. The chat so far is kept. */
+  const stop = useCallback(async () => {
+    if (!sendingRef.current) return;
+    sendNumber.current += 1;
+    sendingRef.current = false;
+    setSending(false);
+    add({ from: "note", text: "Stopped. That message was not answered." });
+    await assistant.cancel().catch((error) => console.error("[assistant]", error));
+    input.current?.focus();
+  }, [assistant, add]);
 
   const newChat = useCallback(async () => {
     if (sendingRef.current) return;
@@ -113,8 +143,11 @@ export function ChatApp({ assistant }: { assistant: Assistant }) {
     if (!hot) return;
     const handle = async (data: { do?: string; text?: string }) => {
       const text = data.text ?? "";
-      if (data.do === "send") await send(text);
+      // Not awaited: Vite hands these events over one at a time, and a
+      // "stop" must be able to arrive while the answer is still on its way.
+      if (data.do === "send") void send(text);
       if (data.do === "new-chat") await newChat();
+      if (data.do === "stop") await stop();
       if (data.do === "view") setView(text === "settings" ? "settings" : "chat");
       if (data.do === "clear-key") await assistant.clearKey().then(refresh, (error) => console.error(error));
       if (data.do === "set-model") await assistant.setModel(text).then(refresh, (error) => console.error(error));
@@ -122,7 +155,7 @@ export function ChatApp({ assistant }: { assistant: Assistant }) {
     };
     hot.on("chat:do", handle);
     return () => hot.off("chat:do", handle);
-  }, [assistant, send, newChat, refresh]);
+  }, [assistant, send, newChat, stop, refresh]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -217,14 +250,24 @@ export function ChatApp({ assistant }: { assistant: Assistant }) {
                 ))}
               </ul>
             )}
-            {(message.kind === "bad_key" || message.kind === "model_not_found") && (
+            {(message.kind === "bad_key" || message.kind === "model_not_found" || message.kind === "slow") && (
               <button type="button" className="button" onClick={() => setView("settings")}>
                 Open Settings
               </button>
             )}
           </div>
         ))}
-        {sending && <div className="bubble bubble--baymax bubble--thinking">Baymax is thinking…</div>}
+        {sending && (
+          <div className="bubble bubble--baymax bubble--thinking">
+            <span>
+              Baymax is thinking…{waited >= 3 ? ` ${waited} s` : ""}
+              {waited >= 20 ? " (Google is slow to answer)" : ""}
+            </span>
+            <button type="button" className="button" onClick={stop}>
+              Stop
+            </button>
+          </div>
+        )}
         <div ref={listEnd} />
       </div>
 

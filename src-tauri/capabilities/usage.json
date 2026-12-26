@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "usage",
+  "description": "Everything the Screen time & AI usage page may ask the desktop shell to do: read the numbers, turn screen time recording on or off, and delete recorded screen time. The reading command takes no input, so the page cannot choose what is read. It gets no assistant command and no window, file, shell, process, network, clipboard, tray or menu access.",
+  "windows": [
+    "usage"
+  ],
+  "permissions": [
+    "allow-ai-usage",
+    "allow-screen-time-set-enabled",
+    "allow-screen-time-clear"
+  ]
+}

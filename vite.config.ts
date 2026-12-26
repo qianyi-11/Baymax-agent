@@ -59,10 +59,10 @@ export default defineConfig({
   build: {
     target: "chrome105", // WebView2 is Chromium-based
     sourcemap: false,
-    // Two pages: the pet (index.html) and the chat window (chat.html).
-    // The chat page does not load any of the 3D code.
+    // Three pages: the pet (index.html), the chat window (chat.html) and the
+    // usage window (usage.html). Only the pet's page loads the 3D code.
     rollupOptions: {
-      input: { main: "index.html", chat: "chat.html" },
+      input: { main: "index.html", chat: "chat.html", usage: "usage.html", glance: "glance.html" },
     },
     // Three.js is large but loads from local disk, so one bundle is fine.
     chunkSizeWarningLimit: 1500,

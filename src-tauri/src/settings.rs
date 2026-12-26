@@ -85,11 +85,14 @@ pub struct Settings {
     pub size: PetSize,
     /// Which Gemini model the assistant uses. Always a valid model name.
     pub model: String,
+    /// Whether screen time is being recorded. Off until the user turns it on.
+    #[serde(rename = "screenTime")]
+    pub screen_time: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { size: PetSize::default(), model: gemini::DEFAULT_MODEL.to_string() }
+        Settings { size: PetSize::default(), model: gemini::DEFAULT_MODEL.to_string(), screen_time: false }
     }
 }
 
@@ -134,7 +137,12 @@ mod tests {
     #[test]
     fn round_trips() {
         for size in PetSize::ALL {
-            let settings = Settings { size, model: "gemini-3.1-flash-lite".into() };
+            for screen_time in [false, true] {
+                let settings = Settings { size, model: "gemini-3.1-flash-lite".into(), screen_time };
+                let text = serde_json::to_string(&settings).unwrap();
+                assert_eq!(parse(&text), settings);
+            }
+            let settings = Settings { size, model: "gemini-3.1-flash-lite".into(), screen_time: false };
             let text = serde_json::to_string(&settings).unwrap();
             assert_eq!(parse(&text), settings);
         }
@@ -166,6 +174,15 @@ mod tests {
             // The rest of the file is still honoured.
             assert_eq!(settings.size, PetSize::Small);
         }
+    }
+
+    #[test]
+    fn screen_time_is_off_unless_the_file_says_true() {
+        assert!(!parse(r#"{"size":"small"}"#).screen_time);
+        assert!(parse(r#"{"screenTime":true}"#).screen_time);
+        // Anything but a real true/false makes the whole file unreadable: defaults (off).
+        assert!(!parse(r#"{"screenTime":"yes"}"#).screen_time);
+        assert!(!parse(r#"{"screenTime":1}"#).screen_time);
     }
 
     #[test]

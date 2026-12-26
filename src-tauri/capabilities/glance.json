@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "glance",
+  "description": "Everything the hover bubble's page may ask the desktop shell to do: hear that it has just been shown, and read its numbers. The command takes no input. No assistant, window, file, shell, process, network, clipboard, tray or menu access.",
+  "windows": [
+    "glance"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-glance-data"
+  ]
+}
